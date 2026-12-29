@@ -4,8 +4,6 @@
     MessagesAnnotation,
     START,
     END,
-    MessagesValue,
-    StateSchema
   } from "@langchain/langgraph";
   import { ToolNode } from "@langchain/langgraph/prebuilt";
   import { HumanMessage, SystemMessage } from "@langchain/core/messages";
@@ -13,9 +11,7 @@
   import { tools } from "../langchain/tool.js";
   import { SYSTEM_PROMPT } from "../langchain/prompt.js";
 
-  const State= new StateSchema({
-    messages: MessagesValue
-  });
+ 
   const model = new ChatOllama({
     baseUrl: "http://localhost:11434",
     model: "qwen3:4b",
@@ -42,7 +38,18 @@
     return END;
   }
 
-  const agentGraph = new StateGraph(State)
+  // messagesAnnotation is a state that contains a list of messages.
+//LangGraph provides a messages state with a reducer that manages message updates. 
+//    // {
+//   messages: [
+//     new HumanMessage("Show me the menu"),
+//     new AIMessage("Here is our menu"),
+//     new HumanMessage("What is the price of French Fries?"),
+//     new AIMessage("French Fries cost ₹60")
+//   ]
+// }
+
+  const agentGraph = new StateGraph(MessagesAnnotation)
     .addNode("agent", callModel)
     .addNode("tools", new ToolNode(tools))
     .addEdge(START, "agent")
