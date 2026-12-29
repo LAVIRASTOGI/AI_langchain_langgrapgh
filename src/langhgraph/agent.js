@@ -3,7 +3,9 @@
     StateGraph,
     MessagesAnnotation,
     START,
-    END
+    END,
+    MessagesValue,
+    StateSchema
   } from "@langchain/langgraph";
   import { ToolNode } from "@langchain/langgraph/prebuilt";
   import { HumanMessage, SystemMessage } from "@langchain/core/messages";
@@ -11,6 +13,9 @@
   import { tools } from "../langchain/tool.js";
   import { SYSTEM_PROMPT } from "../langchain/prompt.js";
 
+  const State= new StateSchema({
+    messages: MessagesValue
+  });
   const model = new ChatOllama({
     baseUrl: "http://localhost:11434",
     model: "qwen3:4b",
@@ -23,6 +28,7 @@
       ...state.messages
     ]);
 
+    // append the response to the messages state not overwrite
     return { messages: [response] };
   }
 
@@ -30,17 +36,13 @@
     const lastMessage = state.messages.at(-1);
 
     if (lastMessage.tool_calls?.length) {
-      for (const toolCall of lastMessage.tool_calls) {
-        console.log("Tool:", toolCall.name);
-        console.log("Arguments:", toolCall.args);
-      }
       return "tools";
     }
 
     return END;
   }
 
-  const agentGraph = new StateGraph(MessagesAnnotation)
+  const agentGraph = new StateGraph(State)
     .addNode("agent", callModel)
     .addNode("tools", new ToolNode(tools))
     .addEdge(START, "agent")
@@ -48,13 +50,70 @@
     .addEdge("tools", "agent")
     .compile();
 
-  export async function langgraphAgent(question) {
-    const result = await agentGraph.invoke({
-      messages: [new HumanMessage(question)]
-    });
+  function cleanMessageContent(content) {
+    const text = Array.isArray(content)
+      ? content.map((part) => part?.text ?? "").join("")
+      : String(content ?? "");
+    const thinkEnd = text.lastIndexOf("</think>");
+    return thinkEnd === -1 ? text.trim() : text.slice(thinkEnd + "</think>".length).trim();
+  }
 
-    const lastMessage = result.messages.at(-1);
-    const content = String(lastMessage.content ?? "");
-    const thinkEnd = content.lastIndexOf("</think>");
-    return thinkEnd === -1 ? content : content.slice(thinkEnd + "</think>".length).trim();
+  export async function langgraphAgent(question) {
+    // const result = await agentGraph.invoke({
+    //   messages: [new HumanMessage(question)]
+    // });
+    // i need a stream update of the messages state
+    const updates = await agentGraph.stream({
+      messages: [new HumanMessage(question)]
+    },{
+      streamMode: "updates",
+      recursionLimit: 20
+    });
+    let result = "";
+    let step = 0;
+
+    console.log("\n========== Question ==========");
+    console.log(question);
+
+    for await (const update of updates) {
+      step += 1;
+      const nodeName = Object.keys(update)[0];
+      const nodeUpdate = update[nodeName];
+      const messages = nodeUpdate?.messages ?? [];
+
+      console.log(`\n========== Step ${step}: ${nodeName} ==========`);
+
+      if (nodeName === "agent") {
+        const agentMessage = messages.at(-1);
+        const toolCalls = agentMessage?.tool_calls ?? [];
+
+        if (toolCalls.length) {
+          console.log("The model wants to use tools:");
+          for (const toolCall of toolCalls) {
+            console.log(`- ${toolCall.name}`);
+            console.log("  arguments:", JSON.stringify(toolCall.args));
+          }
+        } else {
+          const content = cleanMessageContent(agentMessage?.content);
+          console.log("The model wrote the final answer:");
+          console.log(content);
+          result = content;
+        }
+      }
+
+      if (nodeName === "tools") {
+        console.log("Tools finished. Results sent back to the model:");
+        for (const toolMessage of messages) {
+          console.log(`- ${toolMessage.name ?? "tool"}`);
+          console.log(cleanMessageContent(toolMessage.content));
+        }
+      }
+    }
+
+    console.log("\n========== Done ==========\n");
+    return result;
+    // const lastMessage = result.messages.at(-1);
+    // const content = String(lastMessage.content ?? "");
+    // const thinkEnd = content.lastIndexOf("</think>");
+    // return thinkEnd === -1 ? content : content.slice(thinkEnd + "</think>".length).trim();
   }
