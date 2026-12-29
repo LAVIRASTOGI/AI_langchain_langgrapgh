@@ -1,0 +1,5 @@
+- The minimum food order amount for delivery is ₹100.
+- Orders below ₹100 are not eligible for delivery.
+- Food orders from ₹100 to ₹500 (inclusive) have a delivery charge of ₹40.
+- Food orders above ₹500 qualify for free delivery.
+- Delivery charges are calculated using the food order amount before adding the delivery fee.
