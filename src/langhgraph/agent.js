@@ -1,4 +1,5 @@
   import { ChatOllama } from "@langchain/ollama";
+  import { MemorySaver } from "@langchain/langgraph";
   import {
     StateGraph,
     MessagesAnnotation,
@@ -12,6 +13,16 @@
   import { SYSTEM_PROMPT } from "../langchain/prompt.js";
 
  
+  // Step 2: Create a checkpointer
+const checkpointer = new MemorySaver();
+// //What happens here?
+// MemorySaver creates an in-memory checkpoint storage instance.
+
+// Initially, no conversation checkpoints exist.
+// When a new conversation starts, a new checkpoint is created.
+// When a new message is added to the conversation, the checkpoint is updated.
+// When a new message is added to the conversation, the checkpoint is updated.
+
   const model = new ChatOllama({
     baseUrl: "http://localhost:11434",
     model: "qwen3:4b",
@@ -49,13 +60,16 @@
 //   ]
 // }
 
+
   const agentGraph = new StateGraph(MessagesAnnotation)
     .addNode("agent", callModel)
     .addNode("tools", new ToolNode(tools))
     .addEdge(START, "agent")
     .addConditionalEdges("agent", shouldContinue)
     .addEdge("tools", "agent")
-    .compile();
+    .compile({
+      checkpointer: checkpointer
+    });
 
   function cleanMessageContent(content) {
     const text = Array.isArray(content)
@@ -65,7 +79,7 @@
     return thinkEnd === -1 ? text.trim() : text.slice(thinkEnd + "</think>".length).trim();
   }
 
-  export async function langgraphAgent(question) {
+  export async function langgraphAgent(question,threadId) {
     // const result = await agentGraph.invoke({
     //   messages: [new HumanMessage(question)]
     // });
@@ -74,7 +88,10 @@
       messages: [new HumanMessage(question)]
     },{
       streamMode: "updates",
-      recursionLimit: 20
+      recursionLimit: 20,
+      configurable:{
+        thread_id: threadId
+      }
     });
     let result = "";
     let step = 0;
@@ -123,4 +140,14 @@
     // const content = String(lastMessage.content ?? "");
     // const thinkEnd = content.lastIndexOf("</think>");
     // return thinkEnd === -1 ? content : content.slice(thinkEnd + "</think>".length).trim();
+  }
+  export async function getConversationState(threadId) {
+
+    const state = await agentGraph.getState({
+      configurable: {
+        thread_id: threadId
+      }
+    });
+  
+    return state.values;
   }
