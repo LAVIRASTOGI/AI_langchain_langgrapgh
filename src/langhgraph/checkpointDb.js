@@ -11,6 +11,7 @@ const client = new MongoClient(
   process.env.MONGODB_URI
 );
 
+export const dbName = process.env.MONGODB_DB_NAME;
 
 // 2. Connect to MongoDB
 
@@ -24,7 +25,7 @@ console.log("MongoDB connected successfully");
 export const checkpointer = new MongoDBSaver({
   client,
 
-  dbName: process.env.MONGODB_DB_NAME,
+  dbName: dbName,
 
   checkpointCollectionName: "checkpoints",
 

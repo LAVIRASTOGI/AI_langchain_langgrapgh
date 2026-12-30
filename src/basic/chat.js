@@ -14,12 +14,13 @@ Answer only from tool results. Never invent menu items, prices, ids, or stock.
 
 Tool use:
 1. Call listAllItemsInMenuTool first for menu questions. Use menu "all" unless the user specifically asks for veg or non-veg.
-2. For availability or quantity questions, match the user's words to menu items, then call checkStockAvailabilityOfItemTool with each matching item id, for example "paneer_roll".
-3. If the user names a category such as "pizza", check every matching item, such as cheese_pizza and chicken_pizza.
-4. Pass only the item id to the stock tool. Do not pass quantity or the full user sentence.
+2. If the user asks for a category such as Chinese, pizza, desserts, or Indian mains, pass that word as category. Chinese maps to Indo-Chinese and Momos.
+3. For availability or quantity questions, match the user's words to menu items, then call checkStockAvailabilityOfItemTool with each matching item id, for example "paneer_roll".
+4. If the user names a category such as "pizza", check every matching item, such as cheese_pizza and chicken_pizza.
+5. Pass only the item id to the stock tool. Do not pass quantity or the full user sentence.
 
 Answering:
-- Prices in tool results are in paisa. Convert them to Indian rupees before answering. 100 paisa = 1 rupee.
+- Menu prices from the tool are already in rupees. Copy the ₹ amount. Do not invent items.
 - If the user asks for a quantity, say yes only when available is true and stock is at least that quantity.
 - If several items match, report each item separately with its name, availability, and stock.
 - If no menu item matches, say it is not on the menu and name the closest items.
@@ -65,7 +66,7 @@ export async function chatWithOllama(question) {
       console.log(name, args);
       let toolResult = null;
       if (name === "listAllItemsInMenuTool") {
-        toolResult = await listAllItemsInMenu({ menu: args.menu });
+        toolResult = await listAllItemsInMenu({ menu: args.menu, category: args.category });
       }
       else if (name === "checkStockAvailabilityOfItemTool") {
        toolResult = await checkStockAvailabilityOfItem(args.id ?? args.item ?? "");

@@ -5,21 +5,55 @@ import {
   checkStockAvailabilityOfItem
 } from "../basic/menu.js";
 import { executeCart } from "../langhgraph/checkout.js";
+import { saveCustomerPreferencesTool ,saveCustomerFeedbackTool } from "../langchain/memoryTool.js"
+
+function unwrapToolArgs(args = {}) {
+  if (args?.arguments && typeof args.arguments === "object") {
+    return { ...args, ...args.arguments };
+  }
+
+  return args;
+}
+
+export function formatMenuForModel(items) {
+  if (!items.length) {
+    return "No matching menu items were found.";
+  }
+
+  const compact = items.length > 20;
+  const groups = new Map();
+  for (const item of items) {
+    const line = compact
+      ? `- ${item.name} (${item.type}) — ₹${item.priceRupees} | id=${item.id}`
+      : `- ${item.name} (${item.type}) — ₹${item.priceRupees} | id=${item.id} | spice: ${item.spiceLevel}${item.isBestseller ? " | bestseller" : ""} | ${item.description}`;
+    const current = groups.get(item.category) ?? [];
+    current.push(line);
+    groups.set(item.category, current);
+  }
+
+  return [...groups.entries()]
+    .map(([category, lines]) => `**${category}**\n${lines.join("\n")}`)
+    .join("\n\n");
+}
 
 export const listAllItemsInMenuTool = tool(
-  async ({ menu }) => {
-    const result = await listAllItemsInMenu({ menu });
+  async (rawArgs) => {
+    const { menu, category } = unwrapToolArgs(rawArgs);
+    const result = await listAllItemsInMenu({ menu, category });
 
-    return JSON.stringify(result);
+    return formatMenuForModel(result);
   },
   {
     name: "listAllItemsInMenuTool",
-    description: "List all the items in the restaurant menu",
+    description: "List restaurant menu items. Use category for requests such as Chinese, pizza, desserts, or Indian mains. Chinese means Indo-Chinese and Momos. Prices are already in rupees.",
 
     schema: z.object({
       menu: z.enum(["all", "veg", "non-veg"])
         .default("all")
-        .describe("The restaurant menu category")
+        .describe("Diet filter: all, veg, or non-veg"),
+      category: z.string()
+        .default("all")
+        .describe("Food category or customer word, such as Chinese, Indo-Chinese, pizza, momos, desserts, beverages, Indian Mains")
     })
   }
 );
@@ -64,26 +98,41 @@ export const policyTool = tool(
 export const checkoutTool = tool(
   async ({ itemid, quantity }) => {
 
-    const result = await executeCart(itemid, quantity);
+    const result = await executeCart(
+      itemid,
+      quantity
+    );
+
     return JSON.stringify(result);
   },
+
   {
     name: "checkoutTool",
 
     description: `
-      Check item stock, calculate subtotal,
-      delivery charges and total payable amount.
-      Also retrieve relevant restaurant policies.
-      This tool only prepares a checkout estimate;
-      it does not place an order.
+      Use this tool when the customer wants to order
+      or buy a food item, change its quantity,
+      calculate delivery charges or get the total price.
+
+      Checks stock and calculates the checkout total.
+
+      Requires the exact menu item ID and quantity.
+
+      Prepares a checkout estimate.
+      Does not place an actual order.
     `,
 
     schema: z.object({
-      itemid: z.string()
-        .describe("Exact item ID from the restaurant menu"),
 
-      quantity: z.number().int().positive()
-        .describe("Quantity requested by the customer")
+      itemid: z.string()
+        .min(1)
+        .describe("Exact menu item ID"),
+
+      quantity: z.number()
+        .int()
+        .positive()
+        .describe("Number of units requested")
+
     })
   }
 );
@@ -91,5 +140,6 @@ export const tools = [
   listAllItemsInMenuTool,
   checkStockAvailabilityOfItemTool,
   policyTool,
-  checkoutTool
+  checkoutTool,
+  saveCustomerPreferencesTool
 ];

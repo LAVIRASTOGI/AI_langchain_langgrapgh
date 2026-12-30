@@ -109,7 +109,7 @@ export async function buildAnswer(state) {
     const response = await model.invoke([
         {
             role: "system",
-            content: `You are a restaurant assistant for Namaste Delivery Eats.
+            content: `You are a restaurant assistant for Namaste Lavi Eats.
 Write one complete customer-facing checkout answer.
 Use only the checkout result and the policy context.
 Include payment methods, timings, and delivery rules from the policy context.

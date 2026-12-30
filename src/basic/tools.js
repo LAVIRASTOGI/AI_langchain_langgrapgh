@@ -2,13 +2,18 @@
 
 export const listAllItemsInMenuTool = {
   name: "listAllItemsInMenuTool",
-  description: "List all the items in the menu of the restaurant",
+  description: "List restaurant menu items. Use category for Chinese, pizza, desserts, Indian mains, and similar requests. Chinese means Indo-Chinese and Momos. Prices are in rupees.",
   parameters: {
     type: "object",
     properties: {
       menu: { type: "string", 
-        description: "The menu of the restaurant",
+        description: "Diet filter: all, veg, or non-veg",
         enum: ["all", "veg", "non-veg"],
+        default: "all"
+      },
+      category: {
+        type: "string",
+        description: "Food category or customer word, such as Chinese, pizza, desserts, beverages, Indian Mains",
         default: "all"
       },
     }
